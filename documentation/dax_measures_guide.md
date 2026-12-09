@@ -36,8 +36,8 @@ This document details the Power BI Star Schema relationships, hierarchies, and e
 | :--- | :--- | :--- | :--- |
 | **Total Customers** | `#,##0` | `DISTINCTCOUNT(vw_dim_customers[customer_id])` | Total unique registered customers in scope. |
 | **Total Orders** | `#,##0` | `DISTINCTCOUNT(vw_fact_orders[order_id])` | Count of all orders placed regardless of status. |
-| **Realized Orders** | `#,##0` | `CALCULATE(DISTINCTCOUNT(vw_fact_orders[order_id]), is_realized_order = TRUE())` | Orders excluding `Cancelled` and `Returned`. |
-| **Total Revenue** | `₹#,##0.00` | `CALCULATE(SUM(vw_fact_orders[total_amount]), is_realized_order = TRUE())` | Net realized INR revenue (excludes cancelled/returned orders). |
+| **Realized Orders** | `#,##0` | `CALCULATE(DISTINCTCOUNT(vw_fact_order_items[order_id]), is_realized_sale = TRUE())` | Orders excluding `Cancelled` and `Returned` (filters by Product Category). |
+| **Total Revenue** | `₹#,##0.00` | `CALCULATE(SUM(vw_fact_order_items[line_total_inr]), is_realized_sale = TRUE())` | Net realized INR revenue (reacts to Date, Geography, Segment & Product Category). |
 | **Gross Order Value** | `₹#,##0.00` | `SUM(vw_fact_orders[total_amount])` | Total INR value before cancellations and returns. |
 | **Total Products** | `#,##0` | `DISTINCTCOUNT(vw_dim_products[product_id])` | Distinct SKUs in catalog or filtered selection. |
 | **Units Sold** | `#,##0` | `CALCULATE(SUM(vw_fact_order_items[quantity]), is_realized_sale = TRUE())` | Total product units sold across realized orders. |

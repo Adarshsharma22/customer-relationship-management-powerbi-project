@@ -146,12 +146,31 @@ dedup_by_id AS (
 unique_ids AS (
     SELECT * FROM dedup_by_id WHERE rn_id = 1
 ),
+dedup_pass_email AS (
+    SELECT *,
+           CASE
+               WHEN email IS NOT NULL THEN MIN(cid) OVER (PARTITION BY email)
+               ELSE cid
+           END AS c1
+    FROM unique_ids
+),
+dedup_pass_phone AS (
+    SELECT *,
+           CASE
+               WHEN phone IS NOT NULL THEN LEAST(c1, MIN(c1) OVER (PARTITION BY phone))
+               ELSE c1
+           END AS c2
+    FROM dedup_pass_email
+),
 dedup_profiles AS (
     SELECT *,
-           MIN(cid) OVER (
-               PARTITION BY COALESCE(email, phone, first_name || '|' || last_name || '|' || state || '|' || registration_date::TEXT)
+           LEAST(
+               c2,
+               MIN(c2) OVER (
+                   PARTITION BY LOWER(first_name), LOWER(last_name), LOWER(state), registration_date
+               )
            ) AS canonical_cid
-    FROM unique_ids
+    FROM dedup_pass_phone
 ),
 inserted_map AS (
     INSERT INTO tmp_customer_id_map (raw_customer_id, canonical_customer_id)

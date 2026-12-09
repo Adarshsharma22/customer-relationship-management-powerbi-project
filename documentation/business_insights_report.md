@@ -9,9 +9,9 @@ Based on the cleaned and validated Indian CRM dataset (`5,050` unique customers,
 | Metric | Value |
 | :--- | :--- |
 | **Total Unique Customers** | **5,050** across all 28 States & 8 Union Territories |
-| **Active Buying Customers** | **4,420** (87.52% conversion from registration) |
-| **Repeat Customers (2+ orders)** | **3,080** (69.68% of active buyers; 60.99% of all customers) |
-| **One-Time Buyers (1 order)** | **1,340** |
+| **Active Realized Buyers** | **4,207** (83.31% with 1+ realized order; 4,420 / 87.52% placed any order) |
+| **Repeat Customers (2+ realized orders)** | **2,673** (63.54% of realized buyers; 52.93% of all customers) |
+| **One-Time Buyers (1 realized order)** | **1,534** |
 | **Total Orders** | **10,500** (`9,046` active/fulfilled/in-progress; `1,454` cancelled/returned) |
 | **Gross Order Value (All Orders)** | **₹44,62,27,293.00** (~₹44.62 Crore) |
 | **Net Realized Revenue (Excl. Cancelled/Returned)** | **₹38,52,64,810.00** (~₹38.53 Crore) |
@@ -84,6 +84,6 @@ High-ticket consumer technology and appliances drive **72.4%** of net realized r
 ## 7. Actionable Business Recommendations
 
 1. **Target the 542 `At-Risk` Customers (₹4.18 Cr Revenue Base)**: Launch automated WhatsApp/In-App win-back offers with UPI cashback incentives before churn deepens.
-2. **Convert the 630 Registered Non-Buyers & 1,340 One-Time Buyers**: Trigger a 14-day post-registration or post-first-order cross-sell campaign pairing **Smartphones & Accessories** with **Electronics** or **Home & Kitchen**.
+2. **Convert the 843 Non-Realized Customers & 1,534 One-Time Buyers**: Trigger a 14-day post-registration or post-first-order cross-sell campaign pairing **Smartphones & Accessories** with **Electronics** or **Home & Kitchen**.
 3. **Reduce the 13.85% Cancellation/Return Rate**: Audit the `808` Complaints and `760` Return Requests by product category to identify sizing/damage issues in Fashion and Electronics, and encourage prepaid **UPI** over **Cash on Delivery** to cut cancellations.
 4. **Upgrade VIP & Loyalty Tiers**: Since `Regular` and `New` segments currently exhibit high average spend comparable to `VIP`, tighten behavioral RFM tiering (`q16_customer_segmentation.sql`) so high-frequency, high-spend buyers automatically receive VIP perks.

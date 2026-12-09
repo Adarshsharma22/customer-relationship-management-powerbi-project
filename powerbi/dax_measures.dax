@@ -1,15 +1,24 @@
 // ============================================================================
-// CRM Power BI Semantic Model — DAX Measures Library
-// Recommended: Create a dedicated Measure Table ("_Measures") via Enter Data
-// and place these measures inside it.
-// Assumes active relationships from vw_dim_date[date_key] to:
-//   - vw_fact_orders[order_date] (Active)
-//   - vw_dim_customers[registration_date] (Inactive -> activated via USERELATIONSHIP)
-//   - vw_fact_payments[payment_date] (Inactive -> activated via USERELATIONSHIP)
-//   - vw_fact_customer_interactions[interaction_date] (Inactive -> activated via USERELATIONSHIP)
+// CRM Power BI Semantic Model — DAX Measures & Calculated Columns Library
+// Target Database: CRM-DB (PostgreSQL 18.6)
+//
+// Model Setup:
+//   - Active M:1 relationships:
+//       vw_fact_orders[customer_id] -> vw_dim_customers[customer_id]
+//       vw_fact_orders[order_date]  -> vw_dim_date[date_key]
+//       vw_fact_order_items[order_id]   -> vw_fact_orders[order_id]
+//       vw_fact_order_items[product_id] -> vw_dim_products[product_id]
+//       vw_fact_payments[order_id]      -> vw_fact_orders[order_id]
+//       vw_fact_customer_interactions[customer_id] -> vw_dim_customers[customer_id]
+//   - Inactive M:1 relationship (for registration cohorts):
+//       vw_dim_customers[registration_date] -> vw_dim_date[date_key]
+//
+// Note: Total Revenue and Realized Orders evaluate over vw_fact_order_items
+//       so that Product Category slicers (vw_dim_products) filter revenue,
+//       order counts, and AOV accurately alongside Date, State, and Segment.
 // ============================================================================
 
-// --- Core Volume Measures ---
+// --- Core Volume Measures (Create in _Measures table) ---
 
 Total Customers =
 DISTINCTCOUNT ( vw_dim_customers[customer_id] )
@@ -19,8 +28,8 @@ DISTINCTCOUNT ( vw_fact_orders[order_id] )
 
 Realized Orders =
 CALCULATE (
-    DISTINCTCOUNT ( vw_fact_orders[order_id] ),
-    vw_fact_orders[is_realized_order] = TRUE ()
+    DISTINCTCOUNT ( vw_fact_order_items[order_id] ),
+    vw_fact_order_items[is_realized_sale] = TRUE ()
 )
 
 Total Products =
@@ -36,8 +45,8 @@ CALCULATE (
 
 Total Revenue =
 CALCULATE (
-    SUM ( vw_fact_orders[total_amount] ),
-    vw_fact_orders[is_realized_order] = TRUE ()
+    SUM ( vw_fact_order_items[line_total_inr] ),
+    vw_fact_order_items[is_realized_sale] = TRUE ()
 )
 
 Gross Order Value =
@@ -136,3 +145,39 @@ DIVIDE ( [Realized Orders], [Active Buying Customers], 0 )
 
 Total Interactions =
 COUNTROWS ( vw_fact_customer_interactions )
+
+
+// ============================================================================
+// Calculated Columns on vw_dim_customers (for Page 4 Categorical Axis/Slicers)
+// ============================================================================
+
+// Add as New Column in vw_dim_customers:
+Customer Realized Orders =
+CALCULATE (
+    DISTINCTCOUNT ( vw_fact_orders[order_id] ),
+    vw_fact_orders[is_realized_order] = TRUE ()
+)
+
+// Add as New Column in vw_dim_customers:
+Buyer Lifecycle Stage =
+VAR OrderCnt = vw_dim_customers[Customer Realized Orders]
+RETURN
+    SWITCH (
+        TRUE (),
+        OrderCnt = 0, "No Realized Orders",
+        OrderCnt = 1, "New / One-Time Buyer",
+        "Repeat Customer (2+ Orders)"
+    )
+
+// Add as New Column in vw_dim_customers:
+Purchase Frequency Bucket =
+VAR OrderCnt = vw_dim_customers[Customer Realized Orders]
+RETURN
+    SWITCH (
+        TRUE (),
+        OrderCnt = 0, "0 Orders",
+        OrderCnt = 1, "1 Order",
+        OrderCnt <= 3, "2-3 Orders",
+        OrderCnt <= 5, "4-5 Orders",
+        "6+ Orders"
+    )
