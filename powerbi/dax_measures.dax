@@ -1,0 +1,138 @@
+// ============================================================================
+// CRM Power BI Semantic Model — DAX Measures Library
+// Recommended: Create a dedicated Measure Table ("_Measures") via Enter Data
+// and place these measures inside it.
+// Assumes active relationships from vw_dim_date[date_key] to:
+//   - vw_fact_orders[order_date] (Active)
+//   - vw_dim_customers[registration_date] (Inactive -> activated via USERELATIONSHIP)
+//   - vw_fact_payments[payment_date] (Inactive -> activated via USERELATIONSHIP)
+//   - vw_fact_customer_interactions[interaction_date] (Inactive -> activated via USERELATIONSHIP)
+// ============================================================================
+
+// --- Core Volume Measures ---
+
+Total Customers =
+DISTINCTCOUNT ( vw_dim_customers[customer_id] )
+
+Total Orders =
+DISTINCTCOUNT ( vw_fact_orders[order_id] )
+
+Realized Orders =
+CALCULATE (
+    DISTINCTCOUNT ( vw_fact_orders[order_id] ),
+    vw_fact_orders[is_realized_order] = TRUE ()
+)
+
+Total Products =
+DISTINCTCOUNT ( vw_dim_products[product_id] )
+
+Units Sold =
+CALCULATE (
+    SUM ( vw_fact_order_items[quantity] ),
+    vw_fact_order_items[is_realized_sale] = TRUE ()
+)
+
+// --- Revenue & Order Value Measures ---
+
+Total Revenue =
+CALCULATE (
+    SUM ( vw_fact_orders[total_amount] ),
+    vw_fact_orders[is_realized_order] = TRUE ()
+)
+
+Gross Order Value =
+SUM ( vw_fact_orders[total_amount] )
+
+Average Order Value =
+DIVIDE ( [Total Revenue], [Realized Orders], 0 )
+
+Monthly Revenue =
+CALCULATE (
+    [Total Revenue],
+    DATESMTD ( vw_dim_date[date_key] )
+)
+
+Previous Month Revenue =
+CALCULATE (
+    [Total Revenue],
+    DATEADD ( vw_dim_date[date_key], -1, MONTH )
+)
+
+Revenue Growth % =
+VAR PrevRev = [Previous Month Revenue]
+RETURN
+    IF (
+        NOT ISBLANK ( PrevRev ) && PrevRev <> 0,
+        DIVIDE ( [Total Revenue] - PrevRev, PrevRev ),
+        BLANK ()
+    )
+
+// --- Payment Measures ---
+
+Total Successful Payments =
+CALCULATE (
+    COUNTROWS ( vw_fact_payments ),
+    vw_fact_payments[payment_status] = "Success"
+)
+
+Total Failed Payments =
+CALCULATE (
+    COUNTROWS ( vw_fact_payments ),
+    vw_fact_payments[payment_status] = "Failed"
+)
+
+Successful Payment Amount =
+CALCULATE (
+    SUM ( vw_fact_payments[amount] ),
+    vw_fact_payments[payment_status] = "Success"
+)
+
+Payment Success Rate % =
+DIVIDE ( [Total Successful Payments], COUNTROWS ( vw_fact_payments ), 0 )
+
+// --- Customer Lifecycle, Retention & Spending Measures ---
+
+Active Buying Customers =
+COUNTROWS (
+    FILTER (
+        VALUES ( vw_dim_customers[customer_id] ),
+        CALCULATE ( [Realized Orders] ) >= 1
+    )
+)
+
+New Customers =
+COUNTROWS (
+    FILTER (
+        VALUES ( vw_dim_customers[customer_id] ),
+        CALCULATE ( [Realized Orders] ) = 1
+    )
+)
+
+New Customer Registrations =
+CALCULATE (
+    DISTINCTCOUNT ( vw_dim_customers[customer_id] ),
+    USERELATIONSHIP ( vw_dim_date[date_key], vw_dim_customers[registration_date] )
+)
+
+Repeat Customers =
+COUNTROWS (
+    FILTER (
+        VALUES ( vw_dim_customers[customer_id] ),
+        CALCULATE ( [Realized Orders] ) >= 2
+    )
+)
+
+Customer Retention Rate =
+DIVIDE ( [Repeat Customers], [Active Buying Customers], 0 )
+
+Average Customer Spending =
+DIVIDE ( [Total Revenue], [Active Buying Customers], 0 )
+
+Customer Lifetime Value =
+[Average Customer Spending]
+
+Purchase Frequency =
+DIVIDE ( [Realized Orders], [Active Buying Customers], 0 )
+
+Total Interactions =
+COUNTROWS ( vw_fact_customer_interactions )
