@@ -1,115 +1,151 @@
-# Power BI Dashboard Build, Connection & Refresh Guide
+# Single-Table Power BI CSV Import & Dashboard Guide
 
-This guide provides step-by-step instructions to connect Microsoft Power BI Desktop (`2.138+`) directly to PostgreSQL `crm_database`, build the 4 interactive CRM dashboards using the Star Schema views and DAX library, refresh live data, and export `.pbix` + screenshots.
-
----
-
-## 1. Prerequisites (Ensure PostgreSQL Is Loaded)
-
-If you have not yet loaded `crm_database`, run these commands in PowerShell from the project root:
-
-```powershell
-$psql = "C:\Program Files\PostgreSQL\18\bin\psql.exe"
-
-# Step 1 & 2: Create database, schema, indexes, and load cleaned CSVs
-& $psql -U postgres -f sql/schema/01_create_database.sql
-& $psql -U postgres -d crm_database -f sql/schema/02_create_tables.sql
-& $psql -U postgres -d crm_database -f sql/schema/03_create_indexes.sql
-& $psql -U postgres -d crm_database -f sql/cleaning/02_import_cleaned_csv.sql
-
-# Step 2 & 3: Create Analytical & Star Schema Views
-& $psql -U postgres -d crm_database -f sql/views/01_powerbi_analytical_views.sql
-& $psql -U postgres -d crm_database -f sql/views/02_powerbi_star_schema_views.sql
-```
-
-> **Note:** If Power BI Desktop prompts for SSL or Npgsql when connecting to local PostgreSQL, ensure `Npgsql` is installed or in Power BI **Data source settings -> Edit Permissions -> Uncheck "Encrypt connections"** for `localhost`.
+**Data Source:** `data/powerbi/customer_sales.csv` (Local CSV — **Do NOT connect to PostgreSQL**)  
+**Theme Files:** [powerbi/crm_theme_light.json](../powerbi/crm_theme_light.json) | [powerbi/crm_theme_dark.json](../powerbi/crm_theme_dark.json)  
+**DAX Measures:** [powerbi/powerbi_dax_measures.dax](../powerbi/powerbi_dax_measures.dax)
 
 ---
 
-## 2. Connect PostgreSQL `crm_database` to Power BI Desktop
+## 1. CSV Import Instructions (Power BI Desktop)
 
 1. Open **Microsoft Power BI Desktop**.
-2. Click **Get data -> More... -> Database -> PostgreSQL database -> Connect**.
-3. Enter:
-   - **Server**: `localhost:5432`
-   - **Database**: `crm_database`
-   - **Data Connectivity mode**: **Import** (recommended for full DAX time-intelligence & fast cross-filtering; **DirectQuery** also works with all views).
-4. Enter your PostgreSQL username (`postgres`) and password.
-5. In the **Navigator**, select the 7 Star Schema views:
-   - `vw_dim_date`
-   - `vw_dim_customers`
-   - `vw_dim_products`
-   - `vw_fact_orders`
-   - `vw_fact_order_items`
-   - `vw_fact_payments`
-   - `vw_fact_customer_interactions`
-6. Click **Load** (or **Transform Data** to verify column data types, then **Close & Apply**).
-   *(Alternatively, paste the M scripts from [powerbi/postgresql_star_schema.pq](../powerbi/postgresql_star_schema.pq) into **Blank Query -> Advanced Editor**.)*
+2. Click **Home -> Get data -> Text/CSV**.
+3. Browse to `data/powerbi/customer_sales.csv` and click **Open**.
+4. In the preview dialog:
+   - **File Origin**: `65001: Unicode (UTF-8)`
+   - **Delimiter**: `Comma`
+   - **Data Type Detection**: `Based on entire dataset`
+5. Click **Transform Data** to verify column data types in **Power Query Editor**:
+   - `transaction_id`, `customer_id`, `year` -> **Whole Number**
+   - `date` -> **Date**
+   - `revenue`, `cost`, `profit` -> **Fixed decimal number** (Currency)
+   - `customer_name`, `state`, `region`, `product`, `quarter`, `month`, `type_of_sale` -> **Text**
+6. Click **Home -> Close & Apply**.
 
 ---
 
-## 3. Configure Relationships, Hierarchies & DAX
+## 2. Model Setup, Theme & DAX Configuration
 
-1. Go to **Model view**:
-   - Configure the relationships listed in [documentation/dax_measures_guide.md](dax_measures_guide.md).
-   - Mark `vw_dim_date` as Date Table (`date_key`).
-   - Create the 3 hierarchies:
-     - **Date Hierarchy**: `year -> quarter -> month_name -> date_key`
-     - **Geography Hierarchy**: `indian_region -> state -> city -> pincode`
-     - **Product Hierarchy**: `category -> price_tier -> product_name`
-2. Click **Enter data**, create an empty table named `_Measures`, and create each measure from [powerbi/dax_measures.dax](../powerbi/dax_measures.dax). Hide the dummy `Column1` in `_Measures`.
-3. Apply the custom CRM theme:
-   - **View -> Themes (dropdown) -> Browse for themes** -> select [powerbi/crm_theme_light.json](../powerbi/crm_theme_light.json) (or [powerbi/crm_theme_dark.json](../powerbi/crm_theme_dark.json)).
-
----
-
-## 4. Build the 4 Dashboard Pages + Drill-Through & Tooltips
-
-### Shared Slicer Bar (Top or Left Panel — Sync across pages via `View -> Sync slicers`)
-- **Date Slicer** (`vw_dim_date[date_key]` — Between)
-- **State Slicer** (`vw_dim_customers[state]`)
-- **City Slicer** (`vw_dim_customers[city]`)
-- **Gender Slicer** (`vw_dim_customers[gender]`)
-- **Customer Segment Slicer** (`vw_dim_customers[customer_segment]`)
-- **Product Category Slicer** (`vw_dim_products[category]`)
-
-### Page 1: `CRM Overview`
-- **Top KPI Row (4 Cards)**: `Total Customers`, `Total Revenue`, `Total Orders`, `Average Order Value`.
-- **Line & Area Chart**: Monthly Revenue Trend (`vw_dim_date[year_month]` vs `[Total Revenue]` and `[Revenue Growth %]` tooltip).
-- **Donut / Bar Chart**: Order Status Breakdown (`vw_fact_orders[order_status]` vs `[Total Orders]`).
-- **Column Chart**: Customer Registration Trends (`vw_dim_date[year_month]` vs `[New Customer Registrations]`).
-
-### Page 2: `Indian Customer Analysis`
-- **Filled Map / Bubble Map**: Interactive India Map (`vw_dim_customers[state]` as Location, `[Total Customers]` & `[Total Revenue]` as Bubble Size/Color Saturation — set Data Category of `state` to *State or Province* and `city` to *City*).
-- **Horizontal Bar Chart**: Customer Distribution Across Indian States (`state` vs `[Total Customers]`).
-- **Horizontal Bar Chart (Top N = 10)**: Top 10 Customer Cities (`city` vs `[Total Customers]`).
-- **Bar/Treemap**: State-wise Revenue (`state` vs `[Total Revenue]`).
-- **Stacked Column / Donut Charts**: Age Group Distribution (`age_group`), Gender Distribution (`gender`), Customer Segment Distribution (`customer_segment`).
-
-### Page 3: `Sales & Revenue Analysis`
-- **Combo / Clustered Column Chart**: Monthly & Yearly Revenue (`Date Hierarchy` vs `[Total Revenue]` and `[Average Order Value]`).
-- **Top 10 Horizontal Bar**: Top-Selling Products (`product_name` Top 10 by `[Units Sold]` / `[Total Revenue]`).
-- **Treemap / Bar Chart**: Revenue by Product Category (`category` vs `[Total Revenue]`).
-- **Bar / Pie Chart**: Payment Method Analysis (`vw_fact_orders[payment_method]` vs `[Total Orders]`, `[Total Revenue]`).
-- **Clustered Bar / KPI**: Successful vs Failed Payments (`vw_fact_payments[payment_status]` vs `COUNTROWS` + `[Total Successful Payments]`, `[Total Failed Payments]`, `[Payment Success Rate %]`).
-- **Table / Bar Chart (Top N = 10)**: Top 10 Customers by Spending (`full_name`, `state`, `customer_segment`, `[Realized Orders]`, `[Total Revenue]`).
-
-### Page 4: `Customer Behaviour & Retention`
-- **Top KPI Row**: `New Customers`, `Repeat Customers`, `Customer Retention Rate`, `Customer Lifetime Value`, `Purchase Frequency`.
-- **Donut / Stacked Bar**: New vs Repeat Customers (`buyer_lifecycle_stage` from `vw_customer_360` or `New Customers` vs `Repeat Customers`).
-- **Line / Column Chart**: Cohort Customer Retention & Registration Cohort (`vw_dim_customers[registration_month]` vs `[Customer Retention Rate]`).
-- **Bar Chart**: Purchase Frequency Distribution (`vw_customer_360[valid_orders]` bucketed vs `[Total Customers]`).
-- **Scatter / Matrix**: Customer Segmentation Analysis (`customer_segment` vs `[Total Customers]`, `[Total Revenue]`, `[Average Customer Spending]`).
-- **Stacked Bar Chart**: Customer Interaction Types & Channels (`interaction_type`, `interaction_channel` vs `[Total Interactions]`).
-
-### Interactive Drill-Through & Tooltip Pages
-- **Drill-Through Page (`Customer Detail`)**: Add `vw_dim_customers[customer_id]` and `vw_dim_customers[state]` to **Drill through** fields; show customer order history table (`order_id`, `order_date`, `order_status`, `total_amount`) and interaction log (`interaction_date`, `interaction_type`, `remarks`).
-- **Custom Tooltip Page (`Tooltip_Revenue_Detail`)**: Enable **Page information -> Allow use as tooltip** (`320 x 240 px`), showing `[Total Revenue]`, `[Realized Orders]`, `[Average Order Value]`, and `[Revenue Growth %]`. Assign to charts under **Format -> General -> Tooltips**.
+1. **Apply Consistent Theme**:
+   - Go to **View -> Themes (dropdown) -> Browse for themes** -> select [powerbi/crm_theme_light.json](../powerbi/crm_theme_light.json) (or [powerbi/crm_theme_dark.json](../powerbi/crm_theme_dark.json)).
+2. **Add the 3 Helper Calculated Columns** on `customer_sales` (**Data view -> New column**, copy from [powerbi/powerbi_dax_measures.dax](../powerbi/powerbi_dax_measures.dax)):
+   - `Month Number = MONTH ( customer_sales[date] )`
+   - `Year-Month = FORMAT ( customer_sales[date], "YYYY-MM" )`
+   - `Year-Month Sort = customer_sales[year] * 100 + customer_sales[Month Number]`
+3. **Configure Column Sorting, Categories & Formatting**:
+   - Select `customer_sales[month]` -> **Column tools -> Sort by column -> `Month Number`**.
+   - Select `customer_sales[Year-Month]` -> **Column tools -> Sort by column -> `Year-Month Sort`**.
+   - Select `customer_sales[state]` -> **Data category -> `State or Province`**.
+   - Select `transaction_id`, `customer_id`, `year` -> **Summarization -> `Don't summarize`**.
+   - Format `revenue`, `cost`, `profit` as **`₹#,##0.00`** (Currency -> English (India)).
+4. **Create the 14 DAX Measures**:
+   - Create all 14 measures from [powerbi/powerbi_dax_measures.dax](../powerbi/powerbi_dax_measures.dax) (either directly on `customer_sales` or in a clean `_Measures` container table via **Enter data**).
+   - Verify KPI totals against [documentation/powerbi_validation_report.md](powerbi_validation_report.md) (`Total Revenue = ₹2,93,91,000.90`, `Total Profit = ₹70,06,706.22`, `Profit Margin % = 23.84%`, `Total Customers = 720`, `Total Transactions = 1,800`).
 
 ---
 
-## 5. Save, Refresh & Export Deliverables
+## 3. Recommended Dashboard Layout & Design Rules
 
-1. **Refresh Data**: Click **Home -> Refresh** anytime PostgreSQL tables are updated.
-2. **Save `.pbix`**: Click **File -> Save As** and save as `powerbi/crm_dashboard.pbix`.
-3. **Save Screenshots**: Capture screenshots of all 4 dashboard pages and store them in `documentation/screenshots/` (`dashboard_1_overview.png` .. `dashboard_4_retention.png`).
+- **Canvas Size**: `16:9` (`1280 x 720 px`), clean margins (`16 px` outer padding, `12 px` card gaps).
+- **Visual Budget**: Strictly **5–7 visuals per page** (no cluttered grids, no duplicate charts, no unnecessary raw tables).
+- **Interactive Filters (All 4 Pages)**: Add **`year`**, **`region`**, **`product`**, and **`type_of_sale`** to the Power BI **Filters on all pages** pane (keeps the visual canvas clean and avoids slicer bloat; optionally expose `Year` and `Type of Sale` as compact synced dropdowns in the header).
+
+```text
++-----------------------------------------------------------------------+
+|  [ PAGE TITLE ]                        [Filters: Year | Region | ...] |
++----------------+----------------+----------------+--------------------+
+|  KPI Card 1    |  KPI Card 2    |  KPI Card 3    |  KPI Card 4        |
++----------------+----------------+----------------+--------------------+
+|  Primary Trend / Map Visual (60%)      |  Breakdown Visual (40%)      |
++----------------------------------------+------------------------------+
+|  Secondary Comparison Chart (50%)      |  Channel / Ranking (50%)     |
++----------------------------------------+------------------------------+
+```
+
+---
+
+## 4. Page-by-Page Build Blueprint (4 Pages)
+
+### PAGE 1: `Sales Overview` *(7 Visuals)*
+1. **KPI Card 1**: `[Total Revenue]` (`₹2,93,91,000.90`)
+2. **KPI Card 2**: `[Total Cost]` (`₹2,23,84,294.68`)
+3. **KPI Card 3**: `[Total Profit]` (`₹70,06,706.22`)
+4. **KPI Card 4**: `[Profit Margin %]` (`23.84%`)
+5. **Line Chart — `Monthly Revenue Trend`** *(Bottom-left, wide)*:
+   - X-axis: `customer_sales[Year-Month]`
+   - Y-axis: `[Total Revenue]`
+   - Tooltips: `[Total Transactions]`, `[Average Revenue per Transaction]`
+6. **Clustered Column Chart — `Revenue vs Profit by Year`** *(Bottom-middle)*:
+   - X-axis: `customer_sales[year]`
+   - Y-axis: `[Total Revenue]` and `[Total Profit]`
+   - Tooltips: `[Profit Margin %]`, `[Year-over-Year Revenue Growth %]`
+7. **Donut Chart — `Domestic vs Export Sales`** *(Bottom-right)*:
+   - Legend: `customer_sales[type_of_sale]`
+   - Values: `[Total Revenue]` (Detail labels: Category + Value + `% of total` — displays `79.90%` Domestic vs `20.10%` Export)
+
+---
+
+### PAGE 2: `Customer Analysis` *(5 Visuals)*
+1. **KPI Card — `Total Customers`** *(Top-left)*: `[Total Customers]` (`720`) + **KPI Card 2 — `Avg Revenue per Transaction`** *(Top-right)*: `[Average Revenue per Transaction]` (`₹16,328.33`) *(or combine into 1 Multi-row/New Card visual to keep total = 5 visuals)*
+2. **Clustered Bar Chart — `Customers by Region`**:
+   - Y-axis: `customer_sales[region]` | X-axis: `[Total Customers]` (East `260`, North `200`, South `140`, West `80`, Central `40`)
+3. **Clustered Bar Chart — `Customers by State`**:
+   - Y-axis: `customer_sales[state]` | X-axis: `[Total Customers]` (confirms `20` per State/UT across all `36`)
+4. **Horizontal Bar Chart — `Top 10 Customers by Revenue`**:
+   - Y-axis: `customer_sales[customer_name]` (or `customer_id` + `customer_name`)
+   - X-axis: `[Total Revenue]`
+   - Visual Filter: **Top N = 10 by `[Total Revenue]`**
+   - Tooltips: `customer_sales[state]`, `[Total Transactions]`, `[Total Profit]`
+5. **Clustered Column Chart — `Customer Revenue Distribution (Revenue vs Transactions by Customer)`** *(or Scatter Chart)*:
+   - Use **Scatter Chart**: Details = `customer_sales[customer_id]`, X-axis = `[Total Transactions]`, Y-axis = `[Total Revenue]`, Legend = `customer_sales[region]` — clearly visualizes single vs multi-purchase customer spend spread!
+
+---
+
+### PAGE 3: `Product Analysis` *(6 Visuals)*
+1. **KPI Card 1**: `[Average Revenue per Transaction]` (`₹16,328.33`)
+2. **KPI Card 2**: `[Average Profit per Transaction]` (`₹3,892.61`)
+3. **Horizontal Bar Chart — `Top 10 Products by Revenue`**:
+   - Y-axis: `customer_sales[product]`
+   - X-axis: `[Total Revenue]`
+   - Visual Filter: **Top N = 10 by `[Total Revenue]`**
+4. **Treemap — `Revenue by Product`**:
+   - Category: `customer_sales[product]` | Values: `[Total Revenue]` | Tooltips: `[Profit Margin %]`, `[Total Transactions]`
+5. **Horizontal Bar Chart — `Profit by Product (Top 10)`**:
+   - Y-axis: `customer_sales[product]` | X-axis: `[Total Profit]` | Visual Filter: **Top N = 10 by `[Total Profit]`**
+6. **Scatter Chart — `Product Performance Comparison (Revenue vs Profit Margin)`**:
+   - Details: `customer_sales[product]`
+   - X-axis: `[Total Revenue]`
+   - Y-axis: `[Profit Margin %]`
+   - Size: `[Total Transactions]`
+   - Color: `[Total Profit]` (or `type_of_sale`) — immediately highlights high-revenue/high-margin stars vs low-margin SKUs.
+
+---
+
+### PAGE 4: `Regional & Time Analysis` *(6 Visuals)*
+1. **Filled Map — `India State-wise Revenue Map`**:
+   - Location: `customer_sales[state]`
+   - Color saturation: `[Total Revenue]`
+   - Tooltips: `[Total Profit]`, `[Total Customers]`, `[Total Transactions]`
+2. **Clustered Bar Chart — `Regional Sales Comparison`**:
+   - Y-axis: `customer_sales[region]` | X-axis: `[Total Revenue]` & `[Total Profit]`
+3. **Clustered Column Chart — `Quarterly Revenue`**:
+   - X-axis: `customer_sales[quarter]` (`Q1`–`Q4`, optionally drillable from `year`) | Y-axis: `[Total Revenue]`
+4. **Line Chart — `Monthly Revenue Trend (Seasonality)`**:
+   - X-axis: `customer_sales[month]` (sorted Jan–Dec via `Month Number`) | Legend: `customer_sales[year]` | Y-axis: `[Total Revenue]`
+5. **Line & Clustered Column Chart — `Yearly Revenue & YoY Growth %`**:
+   - X-axis: `customer_sales[year]`
+   - Column Y-axis: `[Total Revenue]`
+   - Line Y-axis: `[Year-over-Year Revenue Growth %]`
+6. **100% Stacked Bar Chart — `Domestic vs Export Share by Region`**:
+   - Y-axis: `customer_sales[region]`
+   - Legend: `customer_sales[type_of_sale]`
+   - X-axis: `[Total Revenue]` (shows Domestic vs Export mix per Indian region)
+
+---
+
+## 5. Refreshing Data Later
+
+Whenever `data/powerbi/customer_sales.csv` is regenerated:
+1. Open your `.pbix` in Power BI Desktop.
+2. Click **Home -> Refresh**.
+3. Save the updated `.pbix` file.

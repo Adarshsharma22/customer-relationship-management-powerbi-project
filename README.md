@@ -1,6 +1,6 @@
-# Customer Relationship Management (CRM) — PostgreSQL & Power BI Analytics
+# Customer Relationship Management (CRM) — Single-Table Indian Sales Project
 
-A complete end-to-end **CRM Data Engineering, PostgreSQL Warehousing, SQL Analysis, and Power BI BI** project built on synthetic Indian retail data covering all **28 Indian States and 8 Union Territories**.
+A streamlined **Single-Table PostgreSQL & Python CRM Analytics** project built on synthetic Indian sales data covering **all 28 Indian States and 8 Union Territories** (`20` unique customers per state/UT = `720` unique customers, `1,800` transactions).
 
 ---
 
@@ -8,48 +8,56 @@ A complete end-to-end **CRM Data Engineering, PostgreSQL Warehousing, SQL Analys
 
 ```text
 Customer-Relationship-Management/
-├── data/
-│   ├── raw/                        # Original dirty raw CSVs (untouched)
-│   └── cleaned/                    # Cleaned, deduplicated, integrity-verified CSVs
+├── .env                                    # Local PostgreSQL configuration (gitignored)
+├── .env.example                            # Environment variable template
+├── .gitignore                              # Protects .env and caches
+├── requirements.txt                        # python-dotenv & psycopg[binary]
 ├── database/
-│   ├── generate_raw_data.py        # Step 1: Reproducible Indian CRM dataset generator
-│   ├── clean_raw_data.py           # Step 2: Cleaning, deduplication & ID remapping pipeline
-│   └── README.md                   # Database & dataset guide
+│   └── db_config.py                        # .env-based PostgreSQL connection helper
+├── python/
+│   ├── generate_customer_sales.py          # Generates synthetic Indian raw dataset
+│   ├── clean_customer_sales.py             # Validates & cleans raw -> cleaned CSV
+│   ├── load_customer_sales.py              # Creates & loads public.customer_sales in CRM-DB
+│   └── export_powerbi_csv.py               # Exports & reconciles data/powerbi/customer_sales.csv
 ├── sql/
-│   ├── schema/                     # Step 1: DB, tables, indexes, staging & raw CSV loader
-│   ├── cleaning/                   # Step 2: SQL ETL cleaner & cleaned CSV importer
-│   ├── queries/                    # Step 2: Raw audit + 20 business analysis SQL scripts (q01–q20)
-│   └── views/                      # Step 2 & 3: Analytical views + Power BI Star Schema views
-├── powerbi/
-│   ├── crm_theme_light.json        # Executive Light Power BI Theme
-│   ├── crm_theme_dark.json         # Executive Dark Power BI Theme
-│   ├── postgresql_star_schema.pq   # Power Query M scripts for PostgreSQL views
-│   └── dax_measures.dax            # Complete DAX measures library
-└── documentation/
-    ├── er_diagram.md               # Mermaid ER diagram
-    ├── project_architecture.md     # Mermaid end-to-end architecture diagram
-    ├── csv_import_guide.md         # PostgreSQL raw import guide
-    ├── data_quality_report.md      # Raw vs cleaned audit report
-    ├── business_insights_report.md # Detailed SQL business metrics
-    ├── sql_queries_guide.md        # Guide to all 20 SQL analysis queries
-    ├── dax_measures_guide.md       # Star schema relationships, hierarchies & DAX docs
-    ├── powerbi_dashboard_guide.md  # Step-by-step Power BI build, refresh & .pbix guide
-    └── business_insights_and_conclusions.md
+│   └── 01_create_customer_sales_table.sql  # Single-table DDL, CHECK constraints & indexes
+├── data/
+│   ├── raw/customer_sales_raw.csv          # Raw generated dataset (1,800 rows)
+│   ├── cleaned/customer_sales_cleaned.csv  # Validated dataset (1,800 rows)
+│   └── powerbi/customer_sales.csv          # Power BI-ready export (1,800 rows)
+├── documentation/
+│   ├── OLD_DATABASE_CLEANUP_REPORT.md      # Step 1 backup & cleanup verification
+│   ├── data_dictionary.md                  # Single-table column, region & INR specs
+│   └── dataset_summary_report.md           # Verified metrics & validation checks
+└── backups/old_crm_backup/                 # Full backup of previous 6-table CRM project
 ```
 
 ---
 
-## Key Highlights
+## Database Configuration
 
-- **Pan-India Coverage**: `5,050` unique customers across all **28 States & 8 Union Territories**, `1,050` products (INR), `10,500` orders, `21,999` line items, `10,774` payment attempts, and `5,500` interactions.
-- **Verified Data Quality**: Merged `200` duplicate customer records while remapping `244` orders and `149` interactions so **0 orphan records** exist.
-- **20 SQL Business Queries & 14 Views**: Covers CTEs, window functions, subqueries, `GROUP BY`/`HAVING`, `CASE`, date/time functions, and a Star Schema layer (`vw_dim_date`, `vw_dim_customers`, `vw_dim_products`, `vw_fact_*`).
-- **Power BI Ready**: Includes Power Query M connectors, Light/Dark themes, 24 DAX measures, 4 dashboard page blueprints, interactive slicers, drill-through, and custom tooltips.
+- **Database:** `CRM-DB` (PostgreSQL `18.6`)
+- **Single Active Table:** `public.customer_sales` (`1,800` transactions, `720` unique customers, `36` states/UTs)
+- **Credentials:** Loaded automatically from `.env` using `python-dotenv` via [database/db_config.py](database/db_config.py).
 
 ---
 
-## Quick Start
+## How to Run the Pipeline
 
-1. **Setup PostgreSQL (`crm_database`) & Load Cleaned Data**: Follow [documentation/powerbi_dashboard_guide.md](documentation/powerbi_dashboard_guide.md#1-prerequisites-ensure-postgresql-is-loaded).
-2. **Run SQL Analysis**: Follow [documentation/sql_queries_guide.md](documentation/sql_queries_guide.md).
-3. **Open & Refresh in Power BI Desktop**: Follow [documentation/powerbi_dashboard_guide.md](documentation/powerbi_dashboard_guide.md#2-connect-postgresql-crm_database-to-power-bi-desktop) to connect to `localhost:5432/crm_database`, import the views, paste [powerbi/dax_measures.dax](powerbi/dax_measures.dax), apply [powerbi/crm_theme_light.json](powerbi/crm_theme_light.json), and save `powerbi/crm_dashboard.pbix`.
+```powershell
+# 1. Install dependencies (if needed)
+python -m pip install -r requirements.txt
+
+# 2. Generate raw CSV -> clean/validate -> load into CRM-DB -> export Power BI CSV
+python python/generate_customer_sales.py
+python python/clean_customer_sales.py
+python python/load_customer_sales.py
+python python/export_powerbi_csv.py
+```
+
+---
+
+## Documentation
+- [Data Dictionary](documentation/data_dictionary.md)
+- [Dataset Summary & Validation Report](documentation/dataset_summary_report.md)
+- [Old Database Cleanup Report](documentation/OLD_DATABASE_CLEANUP_REPORT.md)

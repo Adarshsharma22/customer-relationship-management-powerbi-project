@@ -1,0 +1,114 @@
+// ============================================================================
+// Single-Table CRM Power BI DAX Measures & Calculated Columns
+// Data Source: data/powerbi/customer_sales.csv (NO PostgreSQL connection)
+// Table Name in Power BI: customer_sales
+//
+// All measures evaluate strictly against the single 'customer_sales' table.
+// ============================================================================
+
+
+// ----------------------------------------------------------------------------
+// 1. HELPER CALCULATED COLUMNS ON 'customer_sales' (For Chronological Sorting)
+// ----------------------------------------------------------------------------
+
+// Add as New Column on customer_sales (used to sort 'month' Jan -> Dec):
+Month Number = MONTH ( customer_sales[date] )
+
+// Add as New Column on customer_sales (used for Monthly Revenue Trend axis):
+Year-Month = FORMAT ( customer_sales[date], "YYYY-MM" )
+
+// Add as New Column on customer_sales (used to sort 'Year-Month' chronologically):
+Year-Month Sort = customer_sales[year] * 100 + customer_sales[Month Number]
+
+
+// ----------------------------------------------------------------------------
+// 2. REQUIRED DAX MEASURES (Create inside '_Measures' or 'customer_sales')
+// ----------------------------------------------------------------------------
+
+Total Revenue =
+SUM ( customer_sales[revenue] )
+// Format: ₹#,##0.00
+
+Total Cost =
+SUM ( customer_sales[cost] )
+// Format: ₹#,##0.00
+
+Total Profit =
+SUM ( customer_sales[profit] )
+// Format: ₹#,##0.00
+
+Profit Margin % =
+DIVIDE ( [Total Profit], [Total Revenue], 0 )
+// Format: 0.00%
+
+Total Transactions =
+DISTINCTCOUNT ( customer_sales[transaction_id] )
+// Format: #,##0
+
+Total Customers =
+DISTINCTCOUNT ( customer_sales[customer_id] )
+// Format: #,##0
+
+Average Revenue per Transaction =
+DIVIDE ( [Total Revenue], [Total Transactions], 0 )
+// Format: ₹#,##0.00
+
+Average Profit per Transaction =
+DIVIDE ( [Total Profit], [Total Transactions], 0 )
+// Format: ₹#,##0.00
+
+Domestic Revenue =
+CALCULATE (
+    [Total Revenue],
+    customer_sales[type_of_sale] = "Domestic"
+)
+// Format: ₹#,##0.00
+
+Export Revenue =
+CALCULATE (
+    [Total Revenue],
+    customer_sales[type_of_sale] = "Export"
+)
+// Format: ₹#,##0.00
+
+Domestic Sales % =
+DIVIDE ( [Domestic Revenue], [Total Revenue], 0 )
+// Format: 0.00%
+
+Export Sales % =
+DIVIDE ( [Export Revenue], [Total Revenue], 0 )
+// Format: 0.00%
+
+Year-over-Year Revenue Growth % =
+VAR CurrentYear = MAX ( customer_sales[year] )
+VAR CurrentYearRevenue = [Total Revenue]
+VAR PriorYearRevenue =
+    CALCULATE (
+        [Total Revenue],
+        REMOVEFILTERS (
+            customer_sales[year],
+            customer_sales[quarter],
+            customer_sales[month],
+            customer_sales[date],
+            customer_sales[Month Number],
+            customer_sales[Year-Month],
+            customer_sales[Year-Month Sort]
+        ),
+        customer_sales[year] = CurrentYear - 1
+    )
+RETURN
+    IF (
+        HASONEVALUE ( customer_sales[year] ) && NOT ISBLANK ( PriorYearRevenue ) && PriorYearRevenue <> 0,
+        DIVIDE ( CurrentYearRevenue - PriorYearRevenue, PriorYearRevenue ),
+        BLANK ()
+    )
+// Format: +0.00%;-0.00%;0.00%
+
+Monthly Revenue =
+VAR MaxYM = MAX ( customer_sales[Year-Month Sort] )
+RETURN
+    CALCULATE (
+        [Total Revenue],
+        customer_sales[Year-Month Sort] = MaxYM
+    )
+// Format: ₹#,##0.00

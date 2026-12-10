@@ -65,7 +65,7 @@
           {
             "color": { "solid": { "color": "#1B4F72" } },
             "fontFamily": "Segoe UI Bold",
-            "fontSize": 24
+            "fontSize": 22
           }
         ],
         "categoryLabels": [
